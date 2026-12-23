@@ -2,7 +2,7 @@
 
 Scorecard de riesgo de crédito para préstamos a particulares, desde los datos hasta un simulador web que explica cada decisión punto a punto.
 
-**Simulador:** abre `docs/index.html` en el navegador, o publícalo con GitHub Pages.
+**Simulador:** https://onetrockulamog.github.io/simulador-scoring-particulares/
 
 *In English: a retail credit scorecard (WoE binning + logistic regression) with validation, cut-off analysis and an interactive web simulator.*
 
