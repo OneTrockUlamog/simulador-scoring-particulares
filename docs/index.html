@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de scoring para particulares</title>
+<meta name="description" content="Scorecard de riesgo de crédito con WoE y regresión logística, explicada punto a punto.">
+<style>
+:root{color-scheme:light;--papel:#e9f0ec;--hoja:#fbfdfb;--tinta:#14312c;--suave:#4d655f;--linea:#c3d3cb;--petroleo:#0b5f5c;--sello:#5a3a94;--mal:#a8322a;--bien:#0b6b45;--barra:#257de0}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--papel:#10211e;--hoja:#182d29;--tinta:#e4efea;--suave:#a3b9b1;--linea:#345049;--petroleo:#62c2b7;--sello:#bba4f0;--mal:#f19488;--bien:#73d3a4;--barra:#4c9cf0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--papel);color:var(--tinta);font:16px/1.5 "Avenir Next","Segoe UI",Roboto,"Helvetica Neue",sans-serif;padding-bottom:84px}
+main{max-width:1080px;margin:0 auto;padding:28px 18px 40px}
+h1,h2,.letra{font-family:Rockwell,"Roboto Slab","Rockwell Nova","Bookman Old Style",Georgia,serif}
+h1{font-size:clamp(1.75rem,5vw,2.6rem);line-height:1.12;margin:0 0 10px;text-wrap:balance}
+h2{font-size:1.4rem;line-height:1.2;margin:0 0 6px}
+h3{font-size:1rem;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.nota{color:var(--suave);font-size:.92rem}
+section{margin-top:44px}
+.dos{display:grid;gap:22px}
+.dos>*{min-width:0}
+.hoja{background:var(--hoja);border:1px solid var(--linea);border-top:5px solid var(--petroleo)}
+.fila{display:grid;grid-template-columns:1fr 62px;gap:4px 14px;padding:11px 16px;border-bottom:1px solid var(--linea);align-items:end}
+.fila label{font-weight:600;font-size:.95rem;display:block;margin-bottom:4px}
+.fila .pts{text-align:right;font-variant-numeric:tabular-nums;font-size:1.2rem;font-weight:600;line-height:42px}
+.pts.mal{color:var(--mal)}.pts.bien{color:var(--bien)}
+select{width:100%;height:42px;font:inherit;color:inherit;background:var(--papel);border:1px solid var(--linea);border-radius:3px;padding:0 8px}
+input[type=range]{width:100%;height:42px;margin:0;accent-color:var(--petroleo)}
+:focus-visible{outline:3px solid var(--sello);outline-offset:2px}
+.suma{display:flex;justify-content:space-between;align-items:baseline;padding:14px 16px;font-size:1.15rem;font-weight:700;border-top:3px double var(--tinta);font-variant-numeric:tabular-nums}
+.valor{font-weight:400;color:var(--suave)}
+.sello{display:flex;align-items:center;gap:18px;padding:20px 18px 12px}
+.letra{width:104px;height:104px;flex:none;border:5px double var(--sello);border-radius:50%;color:var(--sello);display:grid;place-items:center;font-size:3.5rem;line-height:1;font-weight:700;transform:rotate(-7deg)}
+.veredicto{font-size:1.3rem;font-weight:700;line-height:1.25}
+.resto{padding:0 18px 18px}
+.escala{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:8px 0 14px}
+.escala span{text-align:center;padding:5px 0;background:var(--papel);color:var(--suave);font-size:.9rem}
+.escala .aqui{background:var(--sello);color:var(--hoja);font-weight:700}
+ul{margin:0 0 12px;padding-left:20px}li{margin:4px 0}
+.cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 22px;margin:14px 0}
+.cifras div{border-top:1px solid var(--linea);padding:8px 0}
+.cifras b{display:block;font-size:1.45rem;font-variant-numeric:tabular-nums;line-height:1.3}
+.mandos{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 26px;margin:14px 0}
+.mandos label{font-size:.95rem;font-weight:600}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--suave);font-size:12px}
+.lamina{background:var(--hoja);border:1px solid var(--linea);padding:16px}
+.lamina h3{margin-top:0}
+.lectura{min-height:1.5em;font-variant-numeric:tabular-nums}
+.ancha{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--linea)}
+th:first-child,td:first-child,.t2 td:nth-child(2),.t2 th:nth-child(2){text-align:left}
+summary{cursor:pointer;font-weight:600;padding:10px 0;color:var(--petroleo)}
+a{color:var(--petroleo)}
+.barra{position:fixed;inset:auto 0 0;background:var(--tinta);color:var(--papel);display:flex;justify-content:center;gap:22px;align-items:center;padding:12px 18px calc(12px + env(safe-area-inset-bottom));font-variant-numeric:tabular-nums;z-index:2}
+.barra b{font-size:1.25rem}
+@media(min-width:860px){.dos{grid-template-columns:1.25fr 1fr;align-items:start}.pega{position:sticky;top:18px}.barra{display:none}body{padding-bottom:0}.iguales{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Simulador de scoring para particulares</h1>
+<p>Rellena la solicitud y mira cuántos puntos suma cada respuesta. El modelo se ha entrenado con créditos reales de un banco alemán de los años 70.</p>
+</header>
+
+<section class="dos" style="margin-top:24px" aria-label="Solicitud y resultado">
+ <form class="hoja" id="solicitud" onsubmit="return false"></form>
+ <div class="hoja pega" aria-live="polite">
+  <div class="sello"><div class="letra" id="letra"></div><div><div class="veredicto" id="veredicto"></div><div id="detalle" class="nota"></div></div></div>
+  <div class="resto">
+   <div class="escala" id="escala" aria-hidden="true"></div>
+   <p id="pd"></p>
+   <h3>Lo que más pesa en contra</h3><ul id="contra"></ul>
+   <h3>Qué cambiaría el resultado</h3><ul id="mejoras"></ul>
+  </div>
+ </div>
+</section>
+
+<section>
+<h2>Dónde poner el punto de corte</h2>
+<p>Subir el listón reduce los impagos, pero también rechaza a buenos clientes. Mueve el corte y las hipótesis para ver cuándo compensa.</p>
+<div class="mandos">
+ <div><label for="corte">Punto de corte: <span class="valor" id="v-corte"></span></label><input type="range" id="corte" min="380" max="680" step="5" value="500"></div>
+ <div><label for="tasa">Morosidad media de la cartera: <span class="valor" id="v-tasa"></span></label><input type="range" id="tasa" min="1" max="30" step="1" value="5"></div>
+ <div><label for="margen">Margen si paga: <span class="valor" id="v-margen"></span></label><input type="range" id="margen" min="1" max="20" step="1" value="5"></div>
+ <div><label for="lgd">Pérdida si impaga (LGD): <span class="valor" id="v-lgd"></span></label><input type="range" id="lgd" min="10" max="100" step="5" value="60"></div>
+</div>
+<div class="cifras" id="cifras"></div>
+<div class="lamina"><h3>Resultado por cada 100 € solicitados, según el punto de corte</h3><div id="g-corte"></div><p class="lectura nota" id="l-corte"></p></div>
+<p class="nota" style="margin-top:12px">Las hipótesis de morosidad, margen y LGD son ilustrativas. Se supone que todos los préstamos son del mismo importe.</p>
+</section>
+
+<section>
+<h2>Hasta qué punto acierta</h2>
+<p id="t-valida"></p>
+<div class="dos iguales">
+ <div class="lamina"><h3>Impago observado en cada rating</h3><div id="g-rating"></div><p class="nota" style="margin:10px 0 0">Solicitudes que el modelo no había visto. En esta muestra impaga el 30 %.</p></div>
+ <div class="lamina"><h3>Curva ROC en test</h3><div id="g-roc"></div><p class="lectura nota" id="l-roc" style="margin:10px 0 0"></p></div>
+</div>
+<details><summary>Ver la scorecard completa</summary><div class="ancha"><table class="t2" id="tabla"></table></div></details>
+</section>
+
+<section>
+<h2>Lo que este modelo no es</h2>
+<ul>
+<li>No sirve para decidir créditos reales. Es un proyecto de aprendizaje.</li>
+<li>Los datos son de 1973 a 1975, en marcos alemanes (DM). Además, los importes originales se transformaron antes de publicarse.</li>
+<li>Solo hay 1.000 créditos, todos concedidos. De los rechazados no se sabe si habrían pagado.</li>
+<li>El sexo, el estado civil, la edad y la condición de extranjero no se usan, aunque están en los datos.</li>
+</ul>
+<p class="nota">Datos: <a href="https://doi.org/10.24432/C5QG88">South German Credit, UCI Machine Learning Repository</a>, licencia CC BY 4.0.</p>
+</section>
+</main>
+<div class="barra" aria-hidden="true"><span>Rating <b id="b-letra"></b></span><span><b id="b-score"></b> puntos</span><span id="b-ver"></span></div>
+
+<script>
+const M={"tasa_muestra":0.3,"desplazamiento":433.90359525563184,"factor":72.13475204444818,"ratings":[{"rating":"A","min":590,"n":249,"impago":0.05220883534136546},{"rating":"B","min":540,"n":183,"impago":0.17486338797814208},{"rating":"C","min":500,"n":124,"impago":0.23387096774193547},{"rating":"D","min":460,"n":137,"impago":0.35036496350364965},{"rating":"E","min":null,"n":307,"impago":0.5798045602605864}],"variables":[{"id":"cuenta","etiqueta":"Cuenta corriente en el banco","iv":0.639961990421052,"coef":-0.8220725529990451,"limites":[],"tramos":[{"etiqueta":"Sin cuenta","puntos":7,"woe":-0.810962141128937,"n":193,"impago":0.49222797927461137},{"etiqueta":"En descubierto","puntos":31,"woe":-0.39860302504479234,"n":187,"impago":0.39037433155080214},{"etiqueta":"Saldo de 0 a 200 DM","puntos":86,"woe":0.5295868335144543,"n":41,"impago":0.1951219512195122},{"etiqueta":"200 DM o más, o nómina domiciliada","puntos":121,"woe":1.1204451813769656,"n":279,"impago":0.12186379928315412}]},{"id":"historial","etiqueta":"Historial de crédito","iv":0.3913421737758972,"coef":-0.7575195492817471,"limites":[],"tramos":[{"etiqueta":"Retrasos o cuenta problemática","puntos":-11,"woe":-1.204007109054846,"n":66,"impago":0.5909090909090909},{"etiqueta":"Sin créditos previos, o todos pagados","puntos":46,"woe":-0.16256581687898242,"n":378,"impago":0.335978835978836},{"etiqueta":"Créditos vigentes al día","puntos":55,"woe":-0.00279134863727053,"n":57,"impago":0.2982456140350877},{"etiqueta":"Créditos en este banco, todos pagados","puntos":109,"woe":0.9943187899785931,"n":199,"impago":0.135678391959799}]},{"id":"plazo","etiqueta":"Plazo del préstamo","iv":0.15242976237695566,"coef":-0.6517186178551986,"limites":[12,24,36,null],"tramos":[{"etiqueta":"Hasta 12 meses","puntos":74,"woe":0.3948701853286311,"n":259,"impago":0.22393822393822393},{"etiqueta":"De 13 a 24 meses","puntos":56,"woe":0.013923357632210448,"n":279,"impago":0.2974910394265233},{"etiqueta":"De 25 a 36 meses","puntos":40,"woe":-0.3209911660655633,"n":105,"impago":0.37142857142857144},{"etiqueta":"Más de 36 meses","puntos":11,"woe":-0.9454331207611361,"n":57,"impago":0.5263157894736842}]},{"id":"importe","etiqueta":"Importe solicitado","iv":0.15474509678577847,"coef":-0.8640723679367409,"limites":[4000,8000,null],"tramos":[{"etiqueta":"Hasta 4.000 DM","puntos":69,"woe":0.21860649978013222,"n":538,"impago":0.25650557620817843},{"etiqueta":"De 4.001 a 8.000 DM","puntos":27,"woe":-0.455103289344364,"n":119,"impago":0.40336134453781514},{"etiqueta":"Más de 8.000 DM","puntos":-12,"woe":-1.0714955930818686,"n":43,"impago":0.5581395348837209}]},{"id":"ahorro","etiqueta":"Ahorros","iv":0.20365783073040283,"coef":-0.8734411398106816,"limites":[],"tramos":[{"etiqueta":"Sin ahorros o no constan","puntos":38,"woe":-0.27558518460782566,"n":415,"impago":0.3614457831325301},{"etiqueta":"Menos de 100 DM","puntos":42,"woe":-0.1984083378117508,"n":76,"impago":0.34210526315789475},{"etiqueta":"100 DM o más","puntos":104,"woe":0.7834427777677176,"n":209,"impago":0.16267942583732056}]},{"id":"empleo","etiqueta":"Antigüedad en el empleo","iv":0.10539695543447863,"coef":-0.7203962811965744,"limites":[],"tramos":[{"etiqueta":"Sin empleo o menos de 1 año","puntos":33,"woe":-0.43004978689881385,"n":161,"impago":0.39751552795031053},{"etiqueta":"De 1 a 4 años","puntos":48,"woe":-0.13322595448893837,"n":222,"impago":0.32882882882882886},{"etiqueta":"4 años o más","puntos":74,"woe":0.3586929615952471,"n":317,"impago":0.2302839116719243}]},{"id":"finalidad","etiqueta":"Finalidad","iv":0.18907942275333012,"coef":-1.0101906011090869,"limites":[],"tramos":[{"etiqueta":"Coche nuevo","puntos":122,"woe":0.9129624704723084,"n":77,"impago":0.14285714285714285},{"etiqueta":"Coche usado","puntos":49,"woe":-0.08305000199495557,"n":126,"impago":0.31746031746031744},{"etiqueta":"Muebles o equipamiento","puntos":85,"woe":0.4124391544476987,"n":204,"impago":0.22058823529411764},{"etiqueta":"Otra","puntos":26,"woe":-0.39229205688625657,"n":293,"impago":0.3890784982935154}]},{"id":"otros_planes","etiqueta":"Pagos a plazos con otras entidades","iv":0.07047511244745917,"coef":-0.3916964217563186,"limites":[],"tramos":[{"etiqueta":"Sí","puntos":40,"woe":-0.5157280076824865,"n":134,"impago":0.417910447761194},{"etiqueta":"No","puntos":59,"woe":0.1374561151184814,"n":566,"impago":0.27208480565371024}]},{"id":"avalista","etiqueta":"Avalista","iv":0.02383599188572134,"coef":-1.6799549017760362,"limites":[],"tramos":[{"etiqueta":"No","puntos":51,"woe":-0.03122564324883354,"n":668,"impago":0.3068862275449102},{"etiqueta":"Sí","puntos":148,"woe":0.7648519181156463,"n":32,"impago":0.15625}]}],"metricas":{"gini_train":0.642478134110787,"gini_test":0.5247089947089951,"gini_test_ic":[0.4029929323166971,0.6360769579873126],"ks_test":0.426984126984127,"psi":0.030444836181906566,"gini_cv":0.5727142857142858,"gini_cv_sd":0.05052548132416502,"gini_cv_rf":0.5792142857142857,"gini_cv_rf_sd":0.05415261984269703,"n_train":700,"n_test":300},"roc":[[0.0,0.0],[0.0,0.0111],[0.0,0.0444],[0.0095,0.0444],[0.0095,0.0556],[0.0143,0.0556],[0.0143,0.0778],[0.019,0.0778],[0.019,0.1111],[0.0238,0.1111],[0.0238,0.1222],[0.0238,0.1444],[0.0286,0.1444],[0.0286,0.1889],[0.0381,0.1889],[0.0381,0.2111],[0.0476,0.2111],[0.0524,0.2333],[0.0571,0.2333],[0.0571,0.2444],[0.0667,0.2444],[0.0667,0.2556],[0.0714,0.2556],[0.0714,0.2667],[0.081,0.2778],[0.081,0.3222],[0.0857,0.3222],[0.0857,0.3333],[0.0905,0.3333],[0.0952,0.3556],[0.1,0.3667],[0.1095,0.4],[0.1095,0.4333],[0.1095,0.4667],[0.1095,0.4778],[0.119,0.4778],[0.1238,0.4778],[0.1333,0.4778],[0.1381,0.4778],[0.1381,0.4889],[0.1429,0.4889],[0.1429,0.5],[0.1524,0.5],[0.1524,0.5111],[0.1571,0.5222],[0.1619,0.5222],[0.1619,0.5333],[0.1667,0.5333],[0.1714,0.5444],[0.1762,0.5444],[0.1762,0.5556],[0.181,0.5556],[0.1905,0.5778],[0.1952,0.6111],[0.1952,0.6222],[0.2,0.6222],[0.2095,0.6222],[0.2143,0.6222],[0.2238,0.6222],[0.2333,0.6333],[0.2333,0.6444],[0.2381,0.6444],[0.2476,0.6444],[0.2619,0.6444],[0.2714,0.6444],[0.2714,0.6556],[0.2762,0.6556],[0.2762,0.6667],[0.2857,0.6889],[0.2905,0.6889],[0.3,0.6889],[0.3048,0.6889],[0.3143,0.6889],[0.319,0.7111],[0.3286,0.7111],[0.3286,0.7222],[0.3429,0.7222],[0.3476,0.7222],[0.3571,0.7222],[0.3571,0.7333],[0.3667,0.7333],[0.3714,0.7444],[0.381,0.7444],[0.3905,0.7444],[0.3952,0.7556],[0.4,0.7556],[0.4048,0.7667],[0.4095,0.7667],[0.419,0.7667],[0.4286,0.7778],[0.4333,0.7889],[0.4429,0.7889],[0.4429,0.8111],[0.4619,0.8111],[0.4667,0.8111],[0.481,0.8111],[0.4857,0.8111],[0.4952,0.8111],[0.5048,0.8333],[0.5048,0.8444],[0.5143,0.8556],[0.519,0.8667],[0.5286,0.8667],[0.5286,0.8889],[0.5381,0.9111],[0.5429,0.9111],[0.5714,0.9222],[0.6095,0.9222],[0.6238,0.9222],[0.6333,0.9222],[0.6429,0.9222],[0.6524,0.9222],[0.6667,0.9222],[0.6952,0.9222],[0.7048,0.9222],[0.7095,0.9222],[0.7238,0.9222],[0.7238,0.9444],[0.7333,0.9444],[0.7524,0.9444],[0.7619,0.9444],[0.7619,0.9556],[0.7667,0.9667],[0.7667,0.9778],[0.7952,0.9778],[0.819,0.9778],[0.8286,0.9778],[0.8333,0.9778],[0.8429,0.9778],[0.8476,0.9778],[0.8571,0.9778],[0.881,0.9778],[0.9,0.9778],[0.9048,0.9778],[0.9095,0.9889],[0.919,0.9889],[0.9333,0.9889],[0.9476,0.9889],[0.9571,0.9889],[0.9762,0.9889],[0.9857,0.9889],[0.9952,1.0],[1.0,1.0]],"muestra":[[451.0,0],[494.0,0],[488.0,0],[472.0,0],[469.0,0],[459.0,0],[480.0,0],[435.0,0],[579.0,0],[505.0,0],[471.0,0],[485.0,0],[518.0,0],[354.0,0],[537.0,0],[535.0,0],[494.0,0],[515.0,0],[527.0,0],[572.0,0],[471.0,0],[456.0,0],[398.0,1],[535.0,0],[476.0,0],[494.0,0],[474.0,0],[583.0,0],[595.0,0],[523.0,0],[553.0,0],[563.0,0],[541.0,0],[664.0,0],[399.0,0],[480.0,0],[621.0,0],[669.0,0],[638.0,0],[658.0,0],[678.0,0],[512.0,0],[582.0,0],[549.0,0],[501.0,0],[398.0,1],[552.0,0],[589.0,1],[514.0,0],[479.0,0],[560.0,0],[528.0,0],[609.0,0],[720.0,0],[644.0,0],[567.0,0],[680.0,0],[459.0,0],[665.0,0],[545.0,0],[667.0,0],[599.0,0],[660.0,0],[477.0,0],[434.0,0],[661.0,0],[626.0,0],[598.0,0],[510.0,0],[560.0,0],[562.0,0],[636.0,0],[639.0,0],[640.0,0],[652.0,0],[538.0,0],[657.0,0],[638.0,0],[473.0,0],[638.0,0],[577.0,0],[681.0,0],[424.0,0],[635.0,0],[667.0,0],[489.0,0],[655.0,0],[544.0,0],[562.0,0],[503.0,0],[468.0,0],[543.0,0],[327.0,0],[492.0,0],[489.0,0],[543.0,0],[551.0,0],[374.0,1],[452.0,0],[410.0,0],[676.0,0],[421.0,0],[449.0,0],[398.0,0],[713.0,0],[641.0,0],[659.0,0],[543.0,0],[548.0,0],[680.0,0],[417.0,1],[430.0,0],[585.0,0],[582.0,0],[517.0,0],[428.0,0],[543.0,0],[661.0,0],[678.0,0],[598.0,0],[384.0,0],[600.0,0],[482.0,0],[615.0,0],[639.0,0],[572.0,0],[567.0,0],[640.0,0],[528.0,0],[645.0,0],[502.0,0],[560.0,0],[522.0,0],[554.0,0],[566.0,0],[630.0,0],[547.0,0],[339.0,0],[588.0,0],[627.0,0],[636.0,0],[640.0,0],[528.0,0],[579.0,0],[627.0,0],[670.0,0],[519.0,0],[511.0,0],[574.0,0],[547.0,0],[547.0,0],[567.0,0],[607.0,0],[433.0,0],[591.0,0],[631.0,0],[452.0,0],[589.0,0],[323.0,1],[515.0,0],[671.0,0],[581.0,0],[578.0,0],[588.0,0],[475.0,0],[596.0,0],[578.0,0],[552.0,0],[578.0,0],[636.0,0],[483.0,0],[446.0,1],[538.0,0],[570.0,0],[620.0,0],[663.0,0],[562.0,0],[570.0,0],[543.0,0],[550.0,0],[524.0,0],[557.0,0],[293.0,0],[581.0,0],[574.0,0],[510.0,0],[626.0,0],[662.0,0],[423.0,0],[472.0,0],[604.0,0],[475.0,0],[407.0,0],[553.0,0],[626.0,0],[603.0,0],[594.0,0],[568.0,0],[630.0,0],[393.0,0],[630.0,0],[586.0,0],[562.0,0],[446.0,0],[484.0,0],[396.0,0],[506.0,0],[544.0,0],[325.0,0],[620.0,0],[562.0,0],[387.0,0],[387.0,0],[564.0,0],[503.0,0],[574.0,0],[662.0,0],[526.0,0],[262.0,0],[644.0,0],[377.0,0],[588.0,0],[593.0,0],[571.0,0],[481.0,0],[661.0,0],[401.0,0],[519.0,0],[610.0,0],[343.0,0],[606.0,0],[572.0,0],[522.0,0],[442.0,0],[449.0,1],[467.0,0],[584.0,0],[472.0,0],[562.0,0],[607.0,0],[661.0,0],[434.0,0],[544.0,0],[705.0,0],[593.0,0],[619.0,0],[642.0,0],[520.0,0],[448.0,0],[642.0,0],[524.0,0],[413.0,0],[635.0,0],[565.0,0],[669.0,0],[517.0,0],[455.0,0],[604.0,0],[483.0,0],[574.0,0],[520.0,0],[560.0,0],[513.0,0],[606.0,0],[564.0,0],[662.0,0],[498.0,0],[608.0,0],[611.0,0],[533.0,0],[686.0,0],[557.0,0],[644.0,0],[610.0,0],[631.0,0],[570.0,0],[581.0,0],[498.0,0],[446.0,0],[601.0,0],[537.0,0],[547.0,0],[645.0,0],[445.0,0],[484.0,0],[536.0,0],[620.0,0],[596.0,0],[640.0,0],[567.0,0],[654.0,0],[627.0,0],[700.0,0],[443.0,0],[605.0,0],[501.0,0],[553.0,0],[572.0,0],[535.0,0],[555.0,0],[360.0,0],[512.0,0],[484.0,0],[705.0,0],[585.0,1],[566.0,0],[445.0,0],[609.0,0],[459.0,0],[480.0,0],[722.0,0],[661.0,0],[638.0,0],[401.0,0],[402.0,0],[683.0,0],[481.0,0],[538.0,0],[615.0,0],[489.0,0],[624.0,0],[613.0,0],[641.0,0],[525.0,0],[548.0,0],[638.0,0],[556.0,0],[554.0,0],[619.0,0],[611.0,0],[651.0,0],[615.0,0],[656.0,0],[604.0,0],[618.0,0],[412.0,0],[572.0,0],[495.0,0],[639.0,0],[706.0,0],[681.0,0],[494.0,0],[692.0,0],[645.0,0],[626.0,0],[612.0,0],[644.0,0],[587.0,0],[472.0,0],[609.0,0],[675.0,0],[590.0,0],[576.0,0],[494.0,1],[628.0,0],[645.0,0],[545.0,0],[617.0,0],[497.0,0],[623.0,0],[621.0,0],[432.0,0],[679.0,0],[572.0,0],[664.0,0],[544.0,0],[584.0,0],[403.0,0],[400.0,0],[429.0,0],[371.0,0],[714.0,0],[623.0,0],[428.0,0],[568.0,0],[420.0,0],[400.0,1],[480.0,0],[523.0,0],[658.0,0],[406.0,0],[443.0,0],[522.0,0],[456.0,0],[566.0,0],[498.0,0],[479.0,1],[488.0,0],[504.0,0],[550.0,0],[612.0,0],[602.0,0],[564.0,0],[642.0,0],[498.0,0],[518.0,0],[417.0,0],[587.0,0],[621.0,0],[463.0,0],[367.0,0],[486.0,0],[536.0,0],[579.0,0],[524.0,0],[408.0,0],[577.0,0],[456.0,0],[470.0,0],[584.0,0],[583.0,0],[610.0,0],[736.0,0],[602.0,0],[720.0,0],[623.0,0],[631.0,0],[662.0,0],[661.0,0],[472.0,0],[596.0,0],[572.0,0],[462.0,0],[626.0,0],[633.0,0],[669.0,0],[345.0,0],[535.0,1],[480.0,0],[531.0,0],[589.0,0],[633.0,1],[518.0,0],[512.0,0],[675.0,0],[683.0,0],[593.0,0],[603.0,0],[434.0,0],[437.0,0],[589.0,0],[500.0,0],[424.0,0],[641.0,0],[669.0,0],[582.0,0],[722.0,0],[649.0,0],[549.0,0],[563.0,0],[562.0,1],[523.0,0],[411.0,0],[445.0,0],[399.0,0],[459.0,0],[424.0,0],[502.0,0],[460.0,0],[673.0,0],[504.0,0],[456.0,0],[599.0,0],[357.0,1],[473.0,0],[600.0,0],[588.0,0],[566.0,0],[485.0,0],[565.0,0],[512.0,0],[638.0,0],[550.0,0],[609.0,0],[480.0,0],[508.0,0],[530.0,0],[607.0,0],[589.0,0],[426.0,0],[546.0,0],[490.0,0],[519.0,0],[655.0,0],[722.0,0],[596.0,0],[558.0,0],[499.0,0],[548.0,0],[589.0,0],[548.0,0],[646.0,0],[344.0,0],[647.0,0],[553.0,0],[604.0,0],[635.0,0],[689.0,0],[584.0,0],[559.0,0],[503.0,0],[601.0,0],[620.0,0],[560.0,0],[592.0,0],[669.0,0],[736.0,0],[662.0,0],[591.0,0],[488.0,0],[666.0,0],[561.0,0],[479.0,0],[386.0,0],[590.0,0],[451.0,0],[422.0,0],[503.0,1],[584.0,1],[544.0,1],[524.0,1],[455.0,1],[626.0,0],[621.0,0],[566.0,0],[520.0,0],[475.0,0],[518.0,0],[560.0,0],[631.0,0],[680.0,0],[721.0,0],[538.0,0],[502.0,0],[416.0,0],[497.0,0],[620.0,0],[617.0,0],[713.0,0],[365.0,0],[498.0,1],[518.0,0],[479.0,1],[456.0,0],[669.0,0],[455.0,0],[507.0,0],[688.0,0],[515.0,0],[683.0,0],[480.0,0],[621.0,0],[550.0,0],[626.0,0],[505.0,0],[501.0,0],[309.0,0],[476.0,0],[602.0,0],[504.0,0],[622.0,0],[655.0,0],[373.0,1],[569.0,0],[491.0,0],[488.0,0],[401.0,0],[606.0,0],[635.0,0],[538.0,0],[462.0,0],[528.0,0],[406.0,0],[429.0,0],[442.0,0],[315.0,0],[430.0,1],[446.0,1],[492.0,1],[457.0,1],[494.0,1],[418.0,1],[604.0,1],[451.0,1],[455.0,1],[503.0,0],[443.0,0],[478.0,0],[545.0,0],[458.0,0],[454.0,0],[486.0,0],[405.0,1],[346.0,1],[377.0,0],[485.0,0],[534.0,0],[471.0,0],[534.0,0],[393.0,1],[391.0,1],[609.0,0],[487.0,0],[531.0,0],[421.0,1],[466.0,0],[430.0,0],[495.0,0],[419.0,0],[496.0,0],[430.0,1],[452.0,0],[454.0,0],[499.0,0],[429.0,0],[526.0,0],[482.0,0],[430.0,0],[363.0,1],[507.0,0],[614.0,0],[514.0,0],[574.0,0],[445.0,0],[484.0,0],[483.0,0],[589.0,0],[709.0,0],[597.0,0],[418.0,0],[466.0,0],[431.0,0],[397.0,0],[400.0,0],[367.0,0],[374.0,0],[527.0,1],[420.0,0],[444.0,0],[556.0,0],[435.0,0],[305.0,0],[509.0,0],[459.0,1],[595.0,0],[290.0,0],[635.0,0],[554.0,0],[402.0,0],[443.0,0],[482.0,0],[593.0,0],[540.0,0],[709.0,0],[423.0,0],[508.0,0],[507.0,1],[612.0,0],[590.0,0],[462.0,0],[585.0,0],[593.0,0],[534.0,0],[518.0,0],[491.0,0],[585.0,0],[578.0,0],[590.0,0],[540.0,0],[585.0,0],[556.0,0],[577.0,0],[554.0,0],[589.0,0],[563.0,0],[586.0,0],[517.0,0],[602.0,0],[664.0,0],[577.0,0],[434.0,0],[590.0,0],[511.0,0],[695.0,0],[494.0,0],[593.0,0],[470.0,0],[374.0,0],[453.0,0],[484.0,1],[500.0,0],[422.0,0],[422.0,0],[593.0,0],[572.0,0],[489.0,0],[505.0,0],[579.0,0],[462.0,0],[560.0,0],[480.0,1],[506.0,0],[402.0,0],[476.0,0],[608.0,0],[590.0,0],[597.0,0],[548.0,0],[369.0,1],[484.0,0],[566.0,0],[396.0,0],[594.0,0],[678.0,0],[628.0,0],[443.0,0],[367.0,0],[565.0,1],[513.0,1],[406.0,1],[375.0,1],[505.0,0],[598.0,0],[581.0,0],[378.0,0],[502.0,0],[601.0,0],[580.0,0],[616.0,0],[430.0,0],[297.0,0],[522.0,0],[747.0,0],[399.0,0],[447.0,0],[624.0,0],[518.0,0],[700.0,0],[451.0,0],[449.0,0],[590.0,0],[674.0,0],[487.0,1],[661.0,0],[633.0,0],[572.0,0],[546.0,0],[565.0,0],[472.0,0],[511.0,0],[433.0,0],[422.0,1],[588.0,1],[524.0,1],[439.0,1],[363.0,1],[470.0,1],[378.0,1],[492.0,1],[442.0,1],[459.0,1],[446.0,1],[503.0,1],[356.0,1],[551.0,1],[620.0,1],[553.0,1],[573.0,1],[433.0,1],[479.0,1],[428.0,1],[434.0,1],[417.0,1],[356.0,1],[399.0,1],[392.0,1],[430.0,1],[503.0,1],[549.0,1],[505.0,1],[411.0,1],[438.0,1],[368.0,1],[435.0,1],[443.0,1],[661.0,1],[375.0,1],[498.0,1],[355.0,1],[431.0,1],[346.0,1],[514.0,1],[313.0,1],[428.0,1],[478.0,1],[373.0,1],[502.0,1],[514.0,1],[482.0,1],[508.0,1],[479.0,1],[498.0,1],[479.0,1],[502.0,1],[495.0,1],[408.0,1],[377.0,1],[347.0,1],[453.0,1],[417.0,1],[348.0,1],[353.0,1],[545.0,1],[446.0,1],[467.0,1],[583.0,1],[545.0,1],[471.0,1],[477.0,1],[569.0,1],[444.0,1],[348.0,1],[446.0,1],[477.0,1],[417.0,1],[457.0,1],[364.0,1],[495.0,1],[473.0,1],[396.0,1],[400.0,1],[544.0,1],[524.0,1],[482.0,1],[532.0,1],[448.0,1],[445.0,1],[453.0,1],[479.0,1],[624.0,1],[456.0,1],[456.0,1],[643.0,1],[384.0,1],[419.0,1],[563.0,1],[451.0,1],[301.0,1],[483.0,1],[369.0,1],[521.0,1],[418.0,1],[498.0,1],[624.0,1],[553.0,1],[395.0,1],[400.0,1],[420.0,1],[372.0,1],[495.0,1],[559.0,1],[324.0,1],[515.0,1],[592.0,1],[356.0,1],[659.0,1],[451.0,1],[422.0,1],[465.0,1],[414.0,1],[387.0,1],[516.0,1],[579.0,1],[433.0,1],[400.0,1],[426.0,1],[407.0,1],[397.0,1],[439.0,1],[419.0,1],[397.0,1],[467.0,1],[351.0,1],[392.0,1],[448.0,1],[386.0,1],[408.0,1],[392.0,1],[446.0,1],[365.0,1],[350.0,1],[482.0,1],[591.0,1],[397.0,1],[445.0,1],[429.0,1],[574.0,1],[492.0,1],[408.0,1],[715.0,1],[401.0,1],[428.0,1],[420.0,1],[394.0,1],[353.0,1],[481.0,1],[364.0,1],[421.0,1],[402.0,1],[280.0,1],[387.0,1],[495.0,1],[401.0,1],[362.0,1],[373.0,1],[423.0,1],[454.0,1],[397.0,1],[360.0,1],[456.0,1],[374.0,1],[365.0,1],[435.0,1],[300.0,1],[369.0,1],[432.0,1],[341.0,1],[471.0,1],[377.0,1],[257.0,1],[577.0,1],[401.0,1],[480.0,1],[455.0,1],[550.0,1],[523.0,1],[455.0,1],[493.0,1],[412.0,1],[379.0,1],[545.0,1],[449.0,1],[578.0,1],[402.0,1],[519.0,1],[338.0,1],[579.0,1],[495.0,1],[344.0,1],[736.0,1],[420.0,1],[655.0,1],[458.0,1],[546.0,1],[427.0,1],[446.0,1],[460.0,1],[417.0,1],[335.0,1],[466.0,1],[578.0,1],[515.0,1],[267.0,1],[416.0,1],[513.0,1],[319.0,1],[438.0,1],[454.0,1],[423.0,1],[381.0,1],[483.0,1],[283.0,1],[517.0,1],[261.0,1],[434.0,1],[291.0,1],[254.0,1],[382.0,1],[579.0,1],[517.0,1],[462.0,1],[538.0,1],[429.0,1],[436.0,1],[488.0,1],[570.0,1],[360.0,1],[536.0,1],[408.0,1],[434.0,1],[380.0,1],[468.0,1],[537.0,1],[468.0,1],[397.0,1],[459.0,1],[424.0,1],[587.0,1],[547.0,1],[467.0,1]]};
+const $=id=>document.getElementById(id);
+const nf=(x,d=0)=>x.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:'always'});
+const pct=(x,d=1)=>nf(100*x,d)+'\u00a0%';
+const signo=x=>(x>0?'+':x<0?'−':'')+Math.abs(x);
+const V=M.variables, porId=Object.fromEntries(V.map(v=>[v.id,v]));
+const RANGOS={plazo:{min:4,max:72,step:1,valor:24,txt:x=>nf(x)+' meses'},importe:{min:250,max:18500,step:250,valor:3000,txt:x=>nf(x)+' DM'}};
+const INICIO={cuenta:1,historial:1,ahorro:0,empleo:1,finalidad:1,otros_planes:1,avalista:0};
+const media=v=>v.tramos.reduce((s,t)=>s+t.puntos*t.n,0)/v.tramos.reduce((s,t)=>s+t.n,0);
+const estado={};
+
+// Modelo: suma de puntos, rating y probabilidad de impago
+const rating=s=>M.ratings.find(r=>r.min===null||s>=r.min).rating;
+const pdMuestra=s=>1/(1+Math.exp((s-M.desplazamiento)/M.factor));
+function pdCartera(s,tasa){const l=p=>Math.log(p/(1-p));return 1/(1+Math.exp(-(l(pdMuestra(s))+l(tasa)-l(M.tasa_muestra))));}
+const tramoDe=(v,x)=>v.limites.findIndex(l=>l===null||x<=l);
+const total=e=>V.reduce((s,v)=>s+v.tramos[e[v.id]].puntos,0);
+
+// Solicitud
+$('solicitud').innerHTML=V.map(v=>{
+  const r=RANGOS[v.id];
+  const campo=r?`<input type="range" id="c-${v.id}" min="${r.min}" max="${r.max}" step="${r.step}" value="${r.valor}">`
+   :`<select id="c-${v.id}">${v.tramos.map((t,i)=>`<option value="${i}"${i===INICIO[v.id]?' selected':''}>${t.etiqueta}</option>`).join('')}</select>`;
+  return `<div class="fila"><div><label for="c-${v.id}">${v.etiqueta}${r?`: <span class="valor" id="x-${v.id}"></span>`:''}</label>${campo}</div><div class="pts" id="p-${v.id}"></div></div>`;
+}).join('')+'<div class="suma"><span>Puntuación</span><span id="suma"></span></div><p class="nota" style="padding:0 16px 14px;margin:0">En verde, los puntos por encima de la media de esa pregunta. En rojo, por debajo.</p>';
+
+function leer(){for(const v of V){const x=+$('c-'+v.id).value,r=RANGOS[v.id];estado[v.id]=r?tramoDe(v,x):x;if(r)$('x-'+v.id).textContent=r.txt(x);}}
+
+function mejoras(s,corte){
+  // Solo lo que el solicitante o el banco podrían cambiar en la operación
+  const op=[];
+  for(const id of ['plazo','importe','ahorro','otros_planes','avalista']){
+    const v=porId[id],ahora=v.tramos[estado[id]];
+    let mejor=null;for(const t of v.tramos)if(t.puntos>ahora.puntos&&(!mejor||t.puntos>mejor.puntos))mejor=t;
+    if(mejor)op.push({v,t:mejor,s:s-ahora.puntos+mejor.puntos});
+  }
+  return op.sort((a,b)=>b.s-a.s).slice(0,3).map(o=>`<li><b>${o.v.etiqueta}: ${o.t.etiqueta.toLowerCase().replace(/dm/g,'DM')}</b>. Pasaría a ${o.s} puntos, rating ${rating(o.s)}${s<corte&&o.s>=corte?', y se aprobaría':''}.</li>`).join('')||'<li>Ya tiene la mejor respuesta en todo lo que puede cambiar.</li>';
+}
+
+function pintar(){
+  leer();
+  const s=total(estado),corte=+$('corte').value,tasa=$('tasa').value/100,r=rating(s),ok=s>=corte;
+  for(const v of V){const t=v.tramos[estado[v.id]],d=t.puntos-media(v),el=$('p-'+v.id);el.textContent=signo(t.puntos);el.className='pts '+(d<-8?'mal':d>8?'bien':'');}
+  $('suma').textContent=s;$('letra').textContent=r;$('b-letra').textContent=r;$('b-score').textContent=s;
+  $('veredicto').textContent=ok?'Solicitud aprobada':'Solicitud rechazada';$('b-ver').textContent=ok?'Aprobada':'Rechazada';
+  $('detalle').textContent=`${s} puntos, con el corte en ${corte}`;
+  $('escala').innerHTML=M.ratings.slice().reverse().map(x=>`<span class="${x.rating===r?'aqui':''}">${x.rating}</span>`).join('');
+  $('pd').innerHTML=`Probabilidad de impago: <b>${pct(pdCartera(s,tasa))}</b>, en una cartera con una morosidad media del ${pct(tasa,0)}.`;
+  const contra=V.map(v=>({v,t:v.tramos[estado[v.id]],d:v.tramos[estado[v.id]].puntos-media(v)})).filter(x=>x.d<-3).sort((a,b)=>a.d-b.d).slice(0,3);
+  $('contra').innerHTML=contra.map(x=>`<li>${x.v.etiqueta}: ${Math.round(-x.d)} puntos menos que la media</li>`).join('')||'<li>Nada destaca por debajo de la media.</li>';
+  $('mejoras').innerHTML=mejoras(s,corte);
+  cartera(corte,tasa);
+}
+
+// Punto de corte
+function simular(corte,tasa){
+  const m=$('margen').value/100,l=$('lgd').value/100,base=M.muestra.reduce((a,x)=>a+x[1],0)/M.muestra.length;
+  let b=0,k=0,B=0;
+  for(const [s,malo] of M.muestra){const w=malo?tasa/base:(1-tasa)/(1-base);if(malo)B+=w;if(s>=corte){if(malo)k+=w;else b+=w;}}
+  const n=M.muestra.length;
+  return {apr:(b+k)/n,imp:b+k?k/(b+k):0,det:1-k/B,res:100*(b*m-k*l)/n};
+}
+const esc=(a,b,c,d)=>x=>c+(x-a)/(b-a)*(d-c);
+function cartera(corte,tasa){
+  $('v-corte').textContent=corte+' puntos';$('v-tasa').textContent=pct(tasa,0);
+  $('v-margen').textContent=$('margen').value+'\u00a0%';$('v-lgd').textContent=$('lgd').value+'\u00a0%';
+  const a=simular(corte,tasa),todo=simular(-1e9,tasa),pts=[];
+  for(let c=380;c<=680;c+=5)pts.push([c,simular(c,tasa).res]);
+  const mejor=pts.reduce((x,y)=>y[1]>x[1]?y:x);
+  $('cifras').innerHTML=[['Se aprueban',pct(a.apr,0)],['Impago entre aprobados',pct(a.imp)],['Impagos evitados',pct(a.det,0)],['Resultado por 100 €',nf(a.res,2)+' €']].map(([t,v])=>`<div>${t}<b>${v}</b></div>`).join('');
+  const W=Math.max(280,Math.min(980,$('g-corte').clientWidth)),H=W<500?210:260,ys=pts.map(p=>p[1]).concat(0),lo=Math.min(...ys),hi=Math.max(...ys),pad=(hi-lo)*.12||1;
+  const X=esc(380,680,48,W-12),Y=esc(lo-pad,hi+pad,H-28,10);
+  const marcas=[lo,hi].concat(lo<0&&hi>0&&Math.min(-lo,hi)>(hi-lo)*.12?[0]:[]);
+  $('g-corte').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Resultado según el punto de corte. Máximo en ${mejor[0]} puntos.">
+   ${marcas.map(v=>`<line x1="48" x2="${W-12}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--linea)"/><text x="42" y="${Y(v)+4}" text-anchor="end">${nf(v,1)}</text>`).join('')}
+   ${(W<500?[400,500,600]:[400,450,500,550,600,650]).map(c=>`<text x="${X(c)}" y="${H-6}" text-anchor="middle">${c}</text>`).join('')}
+   <path d="M${pts.map(p=>X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="var(--barra)" stroke-width="2" stroke-linejoin="round"/>
+   <line x1="${X(corte)}" x2="${X(corte)}" y1="10" y2="${H-28}" stroke="var(--sello)" stroke-width="1.5"/>
+   <circle cx="${X(corte)}" cy="${Y(a.res)}" r="6" fill="var(--sello)" stroke="var(--hoja)" stroke-width="2"/>
+   <rect x="48" y="0" width="${W-60}" height="${H}" fill="transparent" style="cursor:pointer"/></svg>`;
+  const svg=$('g-corte').firstElementChild;
+  svg.onclick=e=>{const q=svg.getBoundingClientRect(),x=(e.clientX-q.left)/q.width*W;$('corte').value=Math.round((380+(x-48)/(W-60)*300)/5)*5;pintar();};
+  $('l-corte').textContent=mejor[1]<=0?'Con estas hipótesis no hay ningún corte rentable.':`El mejor corte sería ${mejor[0]} puntos: ${nf(mejor[1],2)} € por cada 100 € solicitados. Aprobando todo saldrían ${nf(todo.res,2)} €.`;
+}
+
+// Validación
+(function(){
+  const k=M.metricas;
+  $('t-valida').textContent=`En los ${k.n_test} créditos de test, el Gini es ${nf(k.gini_test,2)} y el KS ${nf(k.ks_test,2)}. Con tan pocos datos hay mucho margen de error: el Gini real podría estar entre ${nf(k.gini_test_ic[0],2)} y ${nf(k.gini_test_ic[1],2)}. En validación cruzada, la scorecard logra ${nf(k.gini_cv,2)} de media, casi lo mismo que un bosque aleatorio con todas las variables (${nf(k.gini_cv_rf,2)}).`;
+  const W=420,alto=34,mx=Math.max(...M.ratings.map(r=>r.impago));
+  $('g-rating').innerHTML=`<svg viewBox="0 0 ${W} ${alto*5}" role="img" aria-label="${M.ratings.map(r=>r.rating+': '+pct(r.impago)).join(', ')}">`+M.ratings.map((r,i)=>{const w=r.impago/mx*230,y=i*alto+6;return `<g><title>${r.n} solicitudes</title><text x="0" y="${y+16}" style="font-size:15px;font-weight:700;fill:var(--tinta)">${r.rating}</text><path d="M24 ${y}h${w-4}q4 0 4 4v14q0 4 -4 4h${-(w-4)}z" fill="var(--barra)"/><text x="${32+w}" y="${y+16}" style="font-size:14px;fill:var(--tinta)">${pct(r.impago)}<tspan style="fill:var(--suave)" dx="6">de ${r.n}</tspan></text></g>`;}).join('')+'</svg>';
+  const S=300,X=esc(0,1,34,S-6),Y=esc(0,1,S-30,6),R=M.roc,base='Pasa el dedo o el ratón por la curva para leerla.';
+  $('g-roc').innerHTML=`<svg viewBox="0 0 ${S} ${S}" style="max-width:340px;touch-action:pan-y" role="img" aria-label="Curva ROC, Gini ${nf(k.gini_test,2)}">
+   ${[0,.5,1].map(v=>`<line x1="34" x2="${S-6}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--linea)"/><text x="28" y="${Y(v)+4}" text-anchor="end">${v*100}</text><text x="${X(v)}" y="${S-14}" text-anchor="middle">${v*100}</text>`).join('')}
+   <line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--suave)" stroke-dasharray="4 4"/>
+   <path d="M${R.map(p=>X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="var(--barra)" stroke-width="2"/>
+   <circle id="roc-p" r="5" fill="var(--sello)" stroke="var(--hoja)" stroke-width="2" visibility="hidden"/>
+   <text x="${S/2+14}" y="${S}" text-anchor="middle">% de buenos rechazados</text><text x="38" y="18">% de malos detectados</text></svg>`;
+  $('l-roc').textContent=base;
+  const g=$('g-roc').firstElementChild;
+  g.onpointermove=g.onpointerdown=e=>{const q=g.getBoundingClientRect(),x=((e.clientX-q.left)/q.width*S-34)/(S-40);const p=R.reduce((a,b)=>Math.abs(b[0]-x)<Math.abs(a[0]-x)?b:a),c=$('roc-p');c.setAttribute('cx',X(p[0]));c.setAttribute('cy',Y(p[1]));c.setAttribute('visibility','visible');$('l-roc').textContent=`Detectar el ${pct(p[1],0)} de los malos cuesta rechazar al ${pct(p[0],0)} de los buenos.`;};
+  $('tabla').innerHTML='<thead><tr><th>Variable</th><th>Tramo</th><th>Casos</th><th>Impago</th><th>WoE</th><th>Puntos</th></tr></thead><tbody>'+V.map(v=>v.tramos.map((t,i)=>`<tr><td>${i?'':v.etiqueta}</td><td>${t.etiqueta}</td><td>${t.n}</td><td>${pct(t.impago)}</td><td>${nf(t.woe,2)}</td><td>${signo(t.puntos)}</td></tr>`).join('')).join('')+'</tbody>';
+})();
+document.addEventListener('input',pintar);
+addEventListener('resize',pintar);
+pintar();
+</script>
+</body>
+</html>

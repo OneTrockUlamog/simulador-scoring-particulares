@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de scoring para particulares</title>
+<meta name="description" content="Scorecard de riesgo de crédito con WoE y regresión logística, explicada punto a punto.">
+<style>
+:root{color-scheme:light;--papel:#e9f0ec;--hoja:#fbfdfb;--tinta:#14312c;--suave:#4d655f;--linea:#c3d3cb;--petroleo:#0b5f5c;--sello:#5a3a94;--mal:#a8322a;--bien:#0b6b45;--barra:#257de0}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--papel:#10211e;--hoja:#182d29;--tinta:#e4efea;--suave:#a3b9b1;--linea:#345049;--petroleo:#62c2b7;--sello:#bba4f0;--mal:#f19488;--bien:#73d3a4;--barra:#4c9cf0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--papel);color:var(--tinta);font:16px/1.5 "Avenir Next","Segoe UI",Roboto,"Helvetica Neue",sans-serif;padding-bottom:84px}
+main{max-width:1080px;margin:0 auto;padding:28px 18px 40px}
+h1,h2,.letra{font-family:Rockwell,"Roboto Slab","Rockwell Nova","Bookman Old Style",Georgia,serif}
+h1{font-size:clamp(1.75rem,5vw,2.6rem);line-height:1.12;margin:0 0 10px;text-wrap:balance}
+h2{font-size:1.4rem;line-height:1.2;margin:0 0 6px}
+h3{font-size:1rem;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.nota{color:var(--suave);font-size:.92rem}
+section{margin-top:44px}
+.dos{display:grid;gap:22px}
+.dos>*{min-width:0}
+.hoja{background:var(--hoja);border:1px solid var(--linea);border-top:5px solid var(--petroleo)}
+.fila{display:grid;grid-template-columns:1fr 62px;gap:4px 14px;padding:11px 16px;border-bottom:1px solid var(--linea);align-items:end}
+.fila label{font-weight:600;font-size:.95rem;display:block;margin-bottom:4px}
+.fila .pts{text-align:right;font-variant-numeric:tabular-nums;font-size:1.2rem;font-weight:600;line-height:42px}
+.pts.mal{color:var(--mal)}.pts.bien{color:var(--bien)}
+select{width:100%;height:42px;font:inherit;color:inherit;background:var(--papel);border:1px solid var(--linea);border-radius:3px;padding:0 8px}
+input[type=range]{width:100%;height:42px;margin:0;accent-color:var(--petroleo)}
+:focus-visible{outline:3px solid var(--sello);outline-offset:2px}
+.suma{display:flex;justify-content:space-between;align-items:baseline;padding:14px 16px;font-size:1.15rem;font-weight:700;border-top:3px double var(--tinta);font-variant-numeric:tabular-nums}
+.valor{font-weight:400;color:var(--suave)}
+.sello{display:flex;align-items:center;gap:18px;padding:20px 18px 12px}
+.letra{width:104px;height:104px;flex:none;border:5px double var(--sello);border-radius:50%;color:var(--sello);display:grid;place-items:center;font-size:3.5rem;line-height:1;font-weight:700;transform:rotate(-7deg)}
+.veredicto{font-size:1.3rem;font-weight:700;line-height:1.25}
+.resto{padding:0 18px 18px}
+.escala{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:8px 0 14px}
+.escala span{text-align:center;padding:5px 0;background:var(--papel);color:var(--suave);font-size:.9rem}
+.escala .aqui{background:var(--sello);color:var(--hoja);font-weight:700}
+ul{margin:0 0 12px;padding-left:20px}li{margin:4px 0}
+.cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 22px;margin:14px 0}
+.cifras div{border-top:1px solid var(--linea);padding:8px 0}
+.cifras b{display:block;font-size:1.45rem;font-variant-numeric:tabular-nums;line-height:1.3}
+.mandos{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 26px;margin:14px 0}
+.mandos label{font-size:.95rem;font-weight:600}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--suave);font-size:12px}
+.lamina{background:var(--hoja);border:1px solid var(--linea);padding:16px}
+.lamina h3{margin-top:0}
+.lectura{min-height:1.5em;font-variant-numeric:tabular-nums}
+.ancha{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--linea)}
+th:first-child,td:first-child,.t2 td:nth-child(2),.t2 th:nth-child(2){text-align:left}
+summary{cursor:pointer;font-weight:600;padding:10px 0;color:var(--petroleo)}
+a{color:var(--petroleo)}
+.barra{position:fixed;inset:auto 0 0;background:var(--tinta);color:var(--papel);display:flex;justify-content:center;gap:22px;align-items:center;padding:12px 18px calc(12px + env(safe-area-inset-bottom));font-variant-numeric:tabular-nums;z-index:2}
+.barra b{font-size:1.25rem}
+@media(min-width:860px){.dos{grid-template-columns:1.25fr 1fr;align-items:start}.pega{position:sticky;top:18px}.barra{display:none}body{padding-bottom:0}.iguales{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Simulador de scoring para particulares</h1>
+<p>Rellena la solicitud y mira cuántos puntos suma cada respuesta. El modelo se ha entrenado con créditos reales de un banco alemán de los años 70.</p>
+</header>
+
+<section class="dos" style="margin-top:24px" aria-label="Solicitud y resultado">
+ <form class="hoja" id="solicitud" onsubmit="return false"></form>
+ <div class="hoja pega" aria-live="polite">
+  <div class="sello"><div class="letra" id="letra"></div><div><div class="veredicto" id="veredicto"></div><div id="detalle" class="nota"></div></div></div>
+  <div class="resto">
+   <div class="escala" id="escala" aria-hidden="true"></div>
+   <p id="pd"></p>
+   <h3>Lo que más pesa en contra</h3><ul id="contra"></ul>
+   <h3>Qué cambiaría el resultado</h3><ul id="mejoras"></ul>
+  </div>
+ </div>
+</section>
+
+<section>
+<h2>Dónde poner el punto de corte</h2>
+<p>Subir el listón reduce los impagos, pero también rechaza a buenos clientes. Mueve el corte y las hipótesis para ver cuándo compensa.</p>
+<div class="mandos">
+ <div><label for="corte">Punto de corte: <span class="valor" id="v-corte"></span></label><input type="range" id="corte" min="380" max="680" step="5" value="500"></div>
+ <div><label for="tasa">Morosidad media de la cartera: <span class="valor" id="v-tasa"></span></label><input type="range" id="tasa" min="1" max="30" step="1" value="5"></div>
+ <div><label for="margen">Margen si paga: <span class="valor" id="v-margen"></span></label><input type="range" id="margen" min="1" max="20" step="1" value="5"></div>
+ <div><label for="lgd">Pérdida si impaga (LGD): <span class="valor" id="v-lgd"></span></label><input type="range" id="lgd" min="10" max="100" step="5" value="60"></div>
+</div>
+<div class="cifras" id="cifras"></div>
+<div class="lamina"><h3>Resultado por cada 100 € solicitados, según el punto de corte</h3><div id="g-corte"></div><p class="lectura nota" id="l-corte"></p></div>
+<p class="nota" style="margin-top:12px">Las hipótesis de morosidad, margen y LGD son ilustrativas. Se supone que todos los préstamos son del mismo importe.</p>
+</section>
+
+<section>
+<h2>Hasta qué punto acierta</h2>
+<p id="t-valida"></p>
+<div class="dos iguales">
+ <div class="lamina"><h3>Impago observado en cada rating</h3><div id="g-rating"></div><p class="nota" style="margin:10px 0 0">Solicitudes que el modelo no había visto. En esta muestra impaga el 30 %.</p></div>
+ <div class="lamina"><h3>Curva ROC en test</h3><div id="g-roc"></div><p class="lectura nota" id="l-roc" style="margin:10px 0 0"></p></div>
+</div>
+<details><summary>Ver la scorecard completa</summary><div class="ancha"><table class="t2" id="tabla"></table></div></details>
+</section>
+
+<section>
+<h2>Lo que este modelo no es</h2>
+<ul>
+<li>No sirve para decidir créditos reales. Es un proyecto de aprendizaje.</li>
+<li>Los datos son de 1973 a 1975, en marcos alemanes (DM). Además, los importes originales se transformaron antes de publicarse.</li>
+<li>Solo hay 1.000 créditos, todos concedidos. De los rechazados no se sabe si habrían pagado.</li>
+<li>El sexo, el estado civil, la edad y la condición de extranjero no se usan, aunque están en los datos.</li>
+</ul>
+<p class="nota">Datos: <a href="https://doi.org/10.24432/C5QG88">South German Credit, UCI Machine Learning Repository</a>, licencia CC BY 4.0.</p>
+</section>
+</main>
+<div class="barra" aria-hidden="true"><span>Rating <b id="b-letra"></b></span><span><b id="b-score"></b> puntos</span><span id="b-ver"></span></div>
+
+<script>
+const M=/*MODELO*/null;
+const $=id=>document.getElementById(id);
+const nf=(x,d=0)=>x.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:'always'});
+const pct=(x,d=1)=>nf(100*x,d)+'\u00a0%';
+const signo=x=>(x>0?'+':x<0?'−':'')+Math.abs(x);
+const V=M.variables, porId=Object.fromEntries(V.map(v=>[v.id,v]));
+const RANGOS={plazo:{min:4,max:72,step:1,valor:24,txt:x=>nf(x)+' meses'},importe:{min:250,max:18500,step:250,valor:3000,txt:x=>nf(x)+' DM'}};
+const INICIO={cuenta:1,historial:1,ahorro:0,empleo:1,finalidad:1,otros_planes:1,avalista:0};
+const media=v=>v.tramos.reduce((s,t)=>s+t.puntos*t.n,0)/v.tramos.reduce((s,t)=>s+t.n,0);
+const estado={};
+
+// Modelo: suma de puntos, rating y probabilidad de impago
+const rating=s=>M.ratings.find(r=>r.min===null||s>=r.min).rating;
+const pdMuestra=s=>1/(1+Math.exp((s-M.desplazamiento)/M.factor));
+function pdCartera(s,tasa){const l=p=>Math.log(p/(1-p));return 1/(1+Math.exp(-(l(pdMuestra(s))+l(tasa)-l(M.tasa_muestra))));}
+const tramoDe=(v,x)=>v.limites.findIndex(l=>l===null||x<=l);
+const total=e=>V.reduce((s,v)=>s+v.tramos[e[v.id]].puntos,0);
+
+// Solicitud
+$('solicitud').innerHTML=V.map(v=>{
+  const r=RANGOS[v.id];
+  const campo=r?`<input type="range" id="c-${v.id}" min="${r.min}" max="${r.max}" step="${r.step}" value="${r.valor}">`
+   :`<select id="c-${v.id}">${v.tramos.map((t,i)=>`<option value="${i}"${i===INICIO[v.id]?' selected':''}>${t.etiqueta}</option>`).join('')}</select>`;
+  return `<div class="fila"><div><label for="c-${v.id}">${v.etiqueta}${r?`: <span class="valor" id="x-${v.id}"></span>`:''}</label>${campo}</div><div class="pts" id="p-${v.id}"></div></div>`;
+}).join('')+'<div class="suma"><span>Puntuación</span><span id="suma"></span></div><p class="nota" style="padding:0 16px 14px;margin:0">En verde, los puntos por encima de la media de esa pregunta. En rojo, por debajo.</p>';
+
+function leer(){for(const v of V){const x=+$('c-'+v.id).value,r=RANGOS[v.id];estado[v.id]=r?tramoDe(v,x):x;if(r)$('x-'+v.id).textContent=r.txt(x);}}
+
+function mejoras(s,corte){
+  // Solo lo que el solicitante o el banco podrían cambiar en la operación
+  const op=[];
+  for(const id of ['plazo','importe','ahorro','otros_planes','avalista']){
+    const v=porId[id],ahora=v.tramos[estado[id]];
+    let mejor=null;for(const t of v.tramos)if(t.puntos>ahora.puntos&&(!mejor||t.puntos>mejor.puntos))mejor=t;
+    if(mejor)op.push({v,t:mejor,s:s-ahora.puntos+mejor.puntos});
+  }
+  return op.sort((a,b)=>b.s-a.s).slice(0,3).map(o=>`<li><b>${o.v.etiqueta}: ${o.t.etiqueta.toLowerCase().replace(/dm/g,'DM')}</b>. Pasaría a ${o.s} puntos, rating ${rating(o.s)}${s<corte&&o.s>=corte?', y se aprobaría':''}.</li>`).join('')||'<li>Ya tiene la mejor respuesta en todo lo que puede cambiar.</li>';
+}
+
+function pintar(){
+  leer();
+  const s=total(estado),corte=+$('corte').value,tasa=$('tasa').value/100,r=rating(s),ok=s>=corte;
+  for(const v of V){const t=v.tramos[estado[v.id]],d=t.puntos-media(v),el=$('p-'+v.id);el.textContent=signo(t.puntos);el.className='pts '+(d<-8?'mal':d>8?'bien':'');}
+  $('suma').textContent=s;$('letra').textContent=r;$('b-letra').textContent=r;$('b-score').textContent=s;
+  $('veredicto').textContent=ok?'Solicitud aprobada':'Solicitud rechazada';$('b-ver').textContent=ok?'Aprobada':'Rechazada';
+  $('detalle').textContent=`${s} puntos, con el corte en ${corte}`;
+  $('escala').innerHTML=M.ratings.slice().reverse().map(x=>`<span class="${x.rating===r?'aqui':''}">${x.rating}</span>`).join('');
+  $('pd').innerHTML=`Probabilidad de impago: <b>${pct(pdCartera(s,tasa))}</b>, en una cartera con una morosidad media del ${pct(tasa,0)}.`;
+  const contra=V.map(v=>({v,t:v.tramos[estado[v.id]],d:v.tramos[estado[v.id]].puntos-media(v)})).filter(x=>x.d<-3).sort((a,b)=>a.d-b.d).slice(0,3);
+  $('contra').innerHTML=contra.map(x=>`<li>${x.v.etiqueta}: ${Math.round(-x.d)} puntos menos que la media</li>`).join('')||'<li>Nada destaca por debajo de la media.</li>';
+  $('mejoras').innerHTML=mejoras(s,corte);
+  cartera(corte,tasa);
+}
+
+// Punto de corte
+function simular(corte,tasa){
+  const m=$('margen').value/100,l=$('lgd').value/100,base=M.muestra.reduce((a,x)=>a+x[1],0)/M.muestra.length;
+  let b=0,k=0,B=0;
+  for(const [s,malo] of M.muestra){const w=malo?tasa/base:(1-tasa)/(1-base);if(malo)B+=w;if(s>=corte){if(malo)k+=w;else b+=w;}}
+  const n=M.muestra.length;
+  return {apr:(b+k)/n,imp:b+k?k/(b+k):0,det:1-k/B,res:100*(b*m-k*l)/n};
+}
+const esc=(a,b,c,d)=>x=>c+(x-a)/(b-a)*(d-c);
+function cartera(corte,tasa){
+  $('v-corte').textContent=corte+' puntos';$('v-tasa').textContent=pct(tasa,0);
+  $('v-margen').textContent=$('margen').value+'\u00a0%';$('v-lgd').textContent=$('lgd').value+'\u00a0%';
+  const a=simular(corte,tasa),todo=simular(-1e9,tasa),pts=[];
+  for(let c=380;c<=680;c+=5)pts.push([c,simular(c,tasa).res]);
+  const mejor=pts.reduce((x,y)=>y[1]>x[1]?y:x);
+  $('cifras').innerHTML=[['Se aprueban',pct(a.apr,0)],['Impago entre aprobados',pct(a.imp)],['Impagos evitados',pct(a.det,0)],['Resultado por 100 €',nf(a.res,2)+' €']].map(([t,v])=>`<div>${t}<b>${v}</b></div>`).join('');
+  const W=Math.max(280,Math.min(980,$('g-corte').clientWidth)),H=W<500?210:260,ys=pts.map(p=>p[1]).concat(0),lo=Math.min(...ys),hi=Math.max(...ys),pad=(hi-lo)*.12||1;
+  const X=esc(380,680,48,W-12),Y=esc(lo-pad,hi+pad,H-28,10);
+  const marcas=[lo,hi].concat(lo<0&&hi>0&&Math.min(-lo,hi)>(hi-lo)*.12?[0]:[]);
+  $('g-corte').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Resultado según el punto de corte. Máximo en ${mejor[0]} puntos.">
+   ${marcas.map(v=>`<line x1="48" x2="${W-12}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--linea)"/><text x="42" y="${Y(v)+4}" text-anchor="end">${nf(v,1)}</text>`).join('')}
+   ${(W<500?[400,500,600]:[400,450,500,550,600,650]).map(c=>`<text x="${X(c)}" y="${H-6}" text-anchor="middle">${c}</text>`).join('')}
+   <path d="M${pts.map(p=>X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="var(--barra)" stroke-width="2" stroke-linejoin="round"/>
+   <line x1="${X(corte)}" x2="${X(corte)}" y1="10" y2="${H-28}" stroke="var(--sello)" stroke-width="1.5"/>
+   <circle cx="${X(corte)}" cy="${Y(a.res)}" r="6" fill="var(--sello)" stroke="var(--hoja)" stroke-width="2"/>
+   <rect x="48" y="0" width="${W-60}" height="${H}" fill="transparent" style="cursor:pointer"/></svg>`;
+  const svg=$('g-corte').firstElementChild;
+  svg.onclick=e=>{const q=svg.getBoundingClientRect(),x=(e.clientX-q.left)/q.width*W;$('corte').value=Math.round((380+(x-48)/(W-60)*300)/5)*5;pintar();};
+  $('l-corte').textContent=mejor[1]<=0?'Con estas hipótesis no hay ningún corte rentable.':`El mejor corte sería ${mejor[0]} puntos: ${nf(mejor[1],2)} € por cada 100 € solicitados. Aprobando todo saldrían ${nf(todo.res,2)} €.`;
+}
+
+// Validación
+(function(){
+  const k=M.metricas;
+  $('t-valida').textContent=`En los ${k.n_test} créditos de test, el Gini es ${nf(k.gini_test,2)} y el KS ${nf(k.ks_test,2)}. Con tan pocos datos hay mucho margen de error: el Gini real podría estar entre ${nf(k.gini_test_ic[0],2)} y ${nf(k.gini_test_ic[1],2)}. En validación cruzada, la scorecard logra ${nf(k.gini_cv,2)} de media, casi lo mismo que un bosque aleatorio con todas las variables (${nf(k.gini_cv_rf,2)}).`;
+  const W=420,alto=34,mx=Math.max(...M.ratings.map(r=>r.impago));
+  $('g-rating').innerHTML=`<svg viewBox="0 0 ${W} ${alto*5}" role="img" aria-label="${M.ratings.map(r=>r.rating+': '+pct(r.impago)).join(', ')}">`+M.ratings.map((r,i)=>{const w=r.impago/mx*230,y=i*alto+6;return `<g><title>${r.n} solicitudes</title><text x="0" y="${y+16}" style="font-size:15px;font-weight:700;fill:var(--tinta)">${r.rating}</text><path d="M24 ${y}h${w-4}q4 0 4 4v14q0 4 -4 4h${-(w-4)}z" fill="var(--barra)"/><text x="${32+w}" y="${y+16}" style="font-size:14px;fill:var(--tinta)">${pct(r.impago)}<tspan style="fill:var(--suave)" dx="6">de ${r.n}</tspan></text></g>`;}).join('')+'</svg>';
+  const S=300,X=esc(0,1,34,S-6),Y=esc(0,1,S-30,6),R=M.roc,base='Pasa el dedo o el ratón por la curva para leerla.';
+  $('g-roc').innerHTML=`<svg viewBox="0 0 ${S} ${S}" style="max-width:340px;touch-action:pan-y" role="img" aria-label="Curva ROC, Gini ${nf(k.gini_test,2)}">
+   ${[0,.5,1].map(v=>`<line x1="34" x2="${S-6}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--linea)"/><text x="28" y="${Y(v)+4}" text-anchor="end">${v*100}</text><text x="${X(v)}" y="${S-14}" text-anchor="middle">${v*100}</text>`).join('')}
+   <line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--suave)" stroke-dasharray="4 4"/>
+   <path d="M${R.map(p=>X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="var(--barra)" stroke-width="2"/>
+   <circle id="roc-p" r="5" fill="var(--sello)" stroke="var(--hoja)" stroke-width="2" visibility="hidden"/>
+   <text x="${S/2+14}" y="${S}" text-anchor="middle">% de buenos rechazados</text><text x="38" y="18">% de malos detectados</text></svg>`;
+  $('l-roc').textContent=base;
+  const g=$('g-roc').firstElementChild;
+  g.onpointermove=g.onpointerdown=e=>{const q=g.getBoundingClientRect(),x=((e.clientX-q.left)/q.width*S-34)/(S-40);const p=R.reduce((a,b)=>Math.abs(b[0]-x)<Math.abs(a[0]-x)?b:a),c=$('roc-p');c.setAttribute('cx',X(p[0]));c.setAttribute('cy',Y(p[1]));c.setAttribute('visibility','visible');$('l-roc').textContent=`Detectar el ${pct(p[1],0)} de los malos cuesta rechazar al ${pct(p[0],0)} de los buenos.`;};
+  $('tabla').innerHTML='<thead><tr><th>Variable</th><th>Tramo</th><th>Casos</th><th>Impago</th><th>WoE</th><th>Puntos</th></tr></thead><tbody>'+V.map(v=>v.tramos.map((t,i)=>`<tr><td>${i?'':v.etiqueta}</td><td>${t.etiqueta}</td><td>${t.n}</td><td>${pct(t.impago)}</td><td>${nf(t.woe,2)}</td><td>${signo(t.puntos)}</td></tr>`).join('')).join('')+'</tbody>';
+})();
+document.addEventListener('input',pintar);
+addEventListener('resize',pintar);
+pintar();
+</script>
+</body>
+</html>
